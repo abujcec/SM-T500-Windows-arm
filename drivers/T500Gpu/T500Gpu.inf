@@ -1,0 +1,52 @@
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %ManufacturerName%
+CatalogFile = T500Gpu.cat
+DriverVer   = 12/21/2026,0.1.0.0
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+T500Gpu.sys = 1,,
+
+[Manufacturer]
+%ManufacturerName% = Standard,NTARM64
+
+[Standard.NTARM64]
+%T500Gpu.DeviceDesc% = T500Gpu_Device, ACPI\T5000610
+%T500Gpu.DeviceDesc% = T500Gpu_Device, ROOT\T500Gpu
+
+[T500Gpu_Device.NT]
+CopyFiles = Drivers_Dir
+
+[Drivers_Dir]
+T500Gpu.sys
+
+[T500Gpu_Device.NT.Services]
+AddService = T500Gpu,%SPSVCINST_ASSOCSERVICE%, T500Gpu_Service_Inst
+
+[T500Gpu_Service_Inst]
+DisplayName    = %T500Gpu.SVCDESC%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %13%\T500Gpu.sys
+AddReg         = T500Gpu_Params_AddReg
+
+[T500Gpu_Params_AddReg]
+HKR,"Parameters","AccelStage",0x00010001,0
+HKR,"Parameters","AccelGuard",0x00010001,1
+
+[Strings]
+SPSVCINST_ASSOCSERVICE = 0x00000002
+ManufacturerName       = "SM-T500 Community"
+DiskName               = "T500Gpu Bring-up Disk"
+T500Gpu.DeviceDesc     = "SM-T500 Adreno 610 (Bring-up, Read-Only)"
+T500Gpu.SVCDESC        = "T500Gpu Bring-up Service"
