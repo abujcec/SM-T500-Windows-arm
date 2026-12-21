@@ -1,0 +1,81 @@
+name: Build T500Gpu (ARM64)
+
+on:
+  push:
+    branches: ["gpu-bringup"]
+    paths: ["drivers/T500Gpu/**", ".github/workflows/build-gpu.yml"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  TOOLCHAIN_KEY: toolchain-vs2022-arm64-wdk22621-v2
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore cached ARM64 WDK toolchain
+        id: tc
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\toolchain-cache
+          key: ${{ env.TOOLCHAIN_KEY }}
+
+      - name: Extract toolchain from cache
+        if: steps.tc.outputs.cache-hit == 'true'
+        shell: pwsh
+        run: |
+          tar -C C:\ -xf C:\toolchain-cache\toolchain.tar
+          reg import C:\toolchain-cache\kits.reg
+          Write-Host "Toolchain restored from cache."
+
+      - name: Install ARM64 + WDK (only if cache miss)
+        if: steps.tc.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          Start-Process -Wait -FilePath "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe" -ArgumentList "modify --installPath `"$vsPath`" --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --add Microsoft.VisualStudio.Component.VC.Tools.ARM64EC --quiet --norestart --noUpdateInstaller"
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?linkid=2196230" -OutFile wdksetup.exe
+          Start-Process -Wait -FilePath .\wdksetup.exe -ArgumentList "/quiet /norestart"
+          $vsix = Get-ChildItem "$kits\Vsix\VS2022" -Filter *.vsix -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($vsix) {
+            $vsixInstaller = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "Common7\IDE\VSIXInstaller.exe"
+            Start-Process -Wait -FilePath $vsixInstaller -ArgumentList "/quiet /admin `"$($vsix.FullName)`""
+          }
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build T500Gpu (Debug|ARM64)
+        shell: pwsh
+        run: msbuild drivers/T500Gpu/T500Gpu.sln /p:Configuration=Debug /p:Platform=ARM64 /p:WindowsTargetPlatformVersion=10.0.22621.0 /m /v:m
+
+      - name: Re-sign T500Gpu with backdated (2020) test certificate
+        if: success()
+        shell: pwsh
+        run: |
+          $st = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin","C:\toolchain-cache" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+          if (-not $st) { throw "signtool.exe not found" }
+          $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=SM-T500 Test (2020)" -NotBefore (Get-Date "2020-01-01") -NotAfter (Get-Date "2040-01-01") -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256
+          $pw = ConvertTo-SecureString -String "t500" -Force -AsPlainText
+          Export-PfxCertificate -Cert $c -FilePath "$env:RUNNER_TEMP\t500.pfx" -Password $pw | Out-Null
+          Export-Certificate -Cert $c -FilePath "drivers\T500Gpu\T500Test2020.cer" | Out-Null
+          Get-ChildItem drivers/T500Gpu -Recurse -Filter T500Gpu.sys | ForEach-Object {
+            & $st.FullName sign /fd sha256 /f "$env:RUNNER_TEMP\t500.pfx" /p t500 $_.FullName
+            if ($LASTEXITCODE) { throw "signtool failed" }
+          }
+
+      - name: Upload T500Gpu artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: T500Gpu-ARM64
+          path: |
+            drivers/T500Gpu/**/ARM64/Debug/**/*.sys
+            drivers/T500Gpu/**/ARM64/Debug/**/*.inf
+            drivers/T500Gpu/**/ARM64/Debug/**/*.cat
+            drivers/T500Gpu/**/ARM64/Debug/**/*.pdb
+            drivers/T500Gpu/T500Test2020.cer
+          if-no-files-found: warn
