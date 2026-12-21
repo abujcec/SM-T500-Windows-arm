@@ -12,7 +12,7 @@ DefaultDestDir = 13
 Drivers_Dir    = 13
 
 [SourceDisksNames]
-1 = %DiskName%
+1 = %DiskName%,,,
 
 [SourceDisksFiles]
 T500Gpu.sys = 1,,
