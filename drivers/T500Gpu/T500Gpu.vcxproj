@@ -32,6 +32,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
     <OutDir>$(ProjectDir)ARM64\Debug\T500Gpu\</OutDir>
     <IntDir>$(ProjectDir)ARM64\Debug\obj\</IntDir>
+    <PackageDir>$(OutDir)</PackageDir>
     <DebuggerFlavor>DbgengKernelDebugger</DebuggerFlavor>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -42,16 +43,21 @@
     <Inf>
       <SpecifyArchitecture>true</SpecifyArchitecture>
       <Architecture>arm64</Architecture>
+      <PackageDir>$(OutDir)</PackageDir>
     </Inf>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="T500Gpu.c" />
     <Inf Include="T500Gpu.inf" />
   </ItemGroup>
-  <Target Name="StageInfForInf2Cat" BeforeTargets="Inf2Cat">
+  <Target Name="StageInfForInf2Cat"
+          AfterTargets="StampInf;DriverStampInf"
+          BeforeTargets="Inf2Cat;RunInf2Cat;GenerateCatalog"
+          Condition="Exists('$(IntDir)T500Gpu.inf')">
     <Copy SourceFiles="$(IntDir)T500Gpu.inf"
           DestinationFolder="$(OutDir)"
-          SkipUnchangedFiles="true" />
+          OverwriteReadOnlyFiles="true"
+          SkipUnchangedFiles="false" />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
