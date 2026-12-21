@@ -1,3 +1,119 @@
+#include <ntddk.h>
+#include <wdf.h>
+
+#define T500GPU_POOL_TAG 'uGpT'
+
+typedef struct _T500GPU_DEVICE_CONTEXT {
+    ULONG AccelStage;
+    ULONG AccelGuard;
+} T500GPU_DEVICE_CONTEXT, *PT500GPU_DEVICE_CONTEXT;
+
+WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(T500GPU_DEVICE_CONTEXT, T500GpuGetContext)
+
+EVT_WDF_DRIVER_DEVICE_ADD T500GpuEvtDeviceAdd;
+EVT_WDF_OBJECT_CONTEXT_CLEANUP T500GpuEvtDriverCleanup;
+
+static VOID
+T500GpuReadBringupParams(
+    _In_ WDFDEVICE Device,
+    _Out_ PT500GPU_DEVICE_CONTEXT Context
+    )
+{
+    WDFKEY key = NULL;
+    ULONG stage = 0;
+    ULONG guard = 1;
+    UNICODE_STRING valueName;
+
+    Context->AccelStage = stage;
+    Context->AccelGuard = guard;
+
+    if (NT_SUCCESS(WdfDeviceOpenRegistryKey(Device,
+                                            PLUGPLAY_REGKEY_DEVICE,
+                                            KEY_READ,
+                                            WDF_NO_OBJECT_ATTRIBUTES,
+                                            &key))) {
+        RtlInitUnicodeString(&valueName, L"AccelStage");
+        WdfRegistryQueryULong(key, &valueName, &stage);
+
+        RtlInitUnicodeString(&valueName, L"AccelGuard");
+        WdfRegistryQueryULong(key, &valueName, &guard);
+
+        Context->AccelStage = stage;
+        Context->AccelGuard = guard;
+
+        WdfRegistryClose(key);
+    }
+
+    KdPrint(("T500Gpu: bring-up init (AccelStage=%lu, AccelGuard=%lu)\n",
+             Context->AccelStage, Context->AccelGuard));
+}
+
+NTSTATUS
+DriverEntry(
+    _In_ PDRIVER_OBJECT DriverObject,
+    _In_ PUNICODE_STRING RegistryPath
+    )
+{
+    NTSTATUS status;
+    WDF_DRIVER_CONFIG config;
+    WDF_OBJECT_ATTRIBUTES attributes;
+
+    KdPrint(("T500Gpu: DriverEntry\n"));
+
+    WDF_DRIVER_CONFIG_INIT(&config, T500GpuEvtDeviceAdd);
+
+    WDF_OBJECT_ATTRIBUTES_INIT(&attributes);
+    attributes.EvtCleanupCallback = T500GpuEvtDriverCleanup;
+
+    status = WdfDriverCreate(DriverObject,
+                             RegistryPath,
+                             &attributes,
+                             &config,
+                             WDF_NO_HANDLE);
+    if (!NT_SUCCESS(status)) {
+        KdPrint(("T500Gpu: WdfDriverCreate failed 0x%08X\n", status));
+    }
+
+    return status;
+}
+
+NTSTATUS
+T500GpuEvtDeviceAdd(
+    _In_ WDFDRIVER Driver,
+    _Inout_ PWDFDEVICE_INIT DeviceInit
+    )
+{
+    NTSTATUS status;
+    WDFDEVICE device;
+    WDF_OBJECT_ATTRIBUTES deviceAttributes;
+    PT500GPU_DEVICE_CONTEXT ctx;
+
+    UNREFERENCED_PARAMETER(Driver);
+
+    WdfDeviceInitSetDeviceType(DeviceInit, FILE_DEVICE_UNKNOWN);
+
+    WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&deviceAttributes, T500GPU_DEVICE_CONTEXT);
+
+    status = WdfDeviceCreate(&DeviceInit, &deviceAttributes, &device);
+    if (!NT_SUCCESS(status)) {
+        KdPrint(("T500Gpu: WdfDeviceCreate failed 0x%08X\n", status));
+        return status;
+    }
+
+    ctx = T500GpuGetContext(device);
+    T500GpuReadBringupParams(device, ctx);
+
+    return STATUS_SUCCESS;
+}
+
+VOID
+T500GpuEvtDriverCleanup(
+    _In_ WDFOBJECT DriverObject
+    )
+{
+    UNREFERENCED_PARAMETER(DriverObject);
+    KdPrint(("T500Gpu: DriverCleanup\n"));
+}
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="12.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
