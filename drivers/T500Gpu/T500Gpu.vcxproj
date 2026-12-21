@@ -48,5 +48,10 @@
     <ClCompile Include="T500Gpu.c" />
     <Inf Include="T500Gpu.inf" />
   </ItemGroup>
+  <Target Name="StageInfForInf2Cat" BeforeTargets="Inf2Cat">
+    <Copy SourceFiles="$(IntDir)T500Gpu.inf"
+          DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
