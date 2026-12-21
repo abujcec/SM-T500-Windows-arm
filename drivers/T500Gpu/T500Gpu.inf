@@ -9,9 +9,10 @@ PnpLockdown = 1
 
 [DestinationDirs]
 DefaultDestDir = 13
+Drivers_Dir    = 13
 
 [SourceDisksNames]
-1 = %DiskName%,,,""
+1 = %DiskName%
 
 [SourceDisksFiles]
 T500Gpu.sys = 1,,
@@ -23,13 +24,13 @@ T500Gpu.sys = 1,,
 %T500Gpu.DeviceDesc% = T500Gpu_Device, ACPI\T5000610
 %T500Gpu.DeviceDesc% = T500Gpu_Device, ROOT\T500Gpu
 
-[T500Gpu_Device.NT]
+[T500Gpu_Device.NTARM64]
 CopyFiles = Drivers_Dir
 
 [Drivers_Dir]
 T500Gpu.sys
 
-[T500Gpu_Device.NT.Services]
+[T500Gpu_Device.NTARM64.Services]
 AddService = T500Gpu,%SPSVCINST_ASSOCSERVICE%, T500Gpu_Service_Inst
 
 [T500Gpu_Service_Inst]
