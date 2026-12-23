@@ -32,18 +32,17 @@
   </ImportGroup>
   <PropertyGroup />
   <ItemDefinitionGroup>
-    <ClCompile><WppEnabled>false</WppEnabled><PreprocessorDefinitions>HX_LOG_T500PMIC;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalIncludeDirectories>..\HimaxSpiTouch\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
+    <ClCompile><WppEnabled>false</WppEnabled><PreprocessorDefinitions>HX_LOG_T500PMIC;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalIncludeDirectories>..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
     <Inf><SpecifyArchitecture>true</SpecifyArchitecture><Architecture>arm64</Architecture></Inf>
     <Link><AdditionalDependencies>$(DDK_LIB_PATH)VhfKm.lib;$(DDK_LIB_PATH)battc.lib;$(DDK_LIB_PATH)ntstrsafe.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\pmicdrv.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\pmic.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\battery.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\buttons.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\i2cbb.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\tlmm.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\log.c" />
+    <ClCompile Include="src\pmic.c" />
+    <ClCompile Include="src\battery.c" />
+    <ClCompile Include="src\buttons.c" />
+    <ClCompile Include="src\i2cbb.c" />
+    <ClCompile Include="..\common\log.c" />
     <ClCompile Include="..\common\t500comun.c" />
   </ItemGroup>
   <ItemGroup>

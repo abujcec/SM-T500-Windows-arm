@@ -1,0 +1,368 @@
+(Diario del proyecto.  Las rutas son las de cada fecha: el repositorio se reordeno el 22-12-2026; ver README.md.)
+
+ESTADO DEL PORT DE WINDOWS 11 ARM64 AL SAMSUNG GALAXY TAB A7 SM-T500 (gta4lwifi, SM6115)
+Actualizado: 2026-12-19
+
+Leyenda: [OK] resuelto · [--] pendiente · [??] sin verificar / a reprobar · [X] descartado
+
+=========================================================================
+RESUMEN
+=========================================================================
+Windows 11 Pro 22631.7714 ARM64 (instalacion limpia del 2026-12-10) arranca hasta el escritorio con
+menu Inicio y Configuracion.  Funcionan: tactil, USB (teclado, raton, hub) con deteccion en caliente,
+carga de la bateria, icono de bateria con % real (CW2017), apagado completo, suspension, los 8
+nucleos con gobernador de frecuencia, botones (volumen y encendido), hora real, temperatura y
+brillo de la pantalla (por registro; control de Windows en prueba).
+Todo el codigo probado esta integrado en main (2026-12-13).
+
+=========================================================================
+RESUELTO
+=========================================================================
+--- Arranque e instalacion ---
+[OK] UEFI Mu-Silicium gta4lwifi con el mapa de memoria corregido (zonas reservadas del DTB: PIL
+     ADSP/IPA/GPU, QSEE/TZApps, XBL AOP/sec_apps, ss_plog/ramoops; DXE Heap en 0x63900000).  Era la
+     causa de las congelaciones aleatorias.  Variante con xHCI + URS0 activos para el USB.
+[OK] UEFI sin texto de depuracion (2026-12-13): Mu-gta4lwifi-RELEASE-memdtb-xhci-tactil.img = RELEASE de
+     la MISMA compilacion que la DEBUG buena (run 41670087534, 3-nov, rtc dia1, xhci si) + 
+     tools/parchear-uefi.py --tactil (con la DEBUG da una imagen identica byte a byte a la flasheada).
+     ARRANCA WINDOWS.  OJO: las UEFI compiladas de nuevo el 13-dic (RELEASE, DEBUG silenciosa, con _LPI)
+     se cuelgan todas tras bootmgfw aunque el codigo sea casi igual: el fallo del _LPI puede no ser
+     del _LPI.  CAUSA (17-dic): el FILE_GUID de AcpiTables.inf no era gEfiAcpiTableStorageGuid
+     (7E374E25-...) -> UEFI sin ACPI.  Corregido en feat/uefi-fuente; la compilacion desde fuente
+     (run 50133660117) es identica a la que funciona salvo la fecha.  Pendiente de probar en la tablet.  Usar compilaciones de noviembre como base mientras no se aclare.
+     Prueba 13-dic (noche): la DEBUG con _LPI con la fecha/SMBIOS de noviembre copiada (identica a la
+     buena salvo el SSDT) TAMBIEN se cuelga, con CorePC desactivado, con PEP Modo 1 y con Modo 59.
+     Sin ntbtlog ni log del PEP: se cuelga muy pronto (antes del sistema de archivos).  Conclusion: el
+     _LPI de por si cuelga Windows.  Ideas: _OSC de plataforma, contenedor de procesadores (ACPI0010),
+     registros de contadores, o formato del estado WFI.  Imagenes en sm-t500-kit\uefi-pruebas.
+[OK] Particiones esp (FAT32) + win (NTFS) en lugar de userdata.
+[OK] 0x7B INACCESSIBLE_BOOT_DEVICE: partmgr.sys parcheado (GPT con GUIDs repetidos -> disco OFFLINE).
+[OK] Espera infinita en mountmgr: volmgr.sys parcheado (tipo userdata 1b81e7e6-... reconocido).
+     17-patch-partmgr elige el parche por la huella del original: 22621 y 22631.7714
+     (partmgr-parcheado-22631.sys: offset 0x19308; volmgr-parcheado-22631.sys: GUID en 0x4DB0).
+[OK] Menu Inicio / Configuracion / BrokerInfrastructure (error 1344): la fase SPECIALIZE nunca
+     terminaba.  Causa: la tarea Sysprep_Online_Specialize_Bcd (spbcd.dll) falla con 0xC0000452
+     porque Windows no reconoce la ESP (particion 76 'cache') como particion de sistema.
+     Solucion en la reinstalacion 22631: quitar las 3 entradas Sysprep_Online_Specialize_Bcd de
+     Sysprep\ActionFiles\Specialize.xml antes del primer arranque; al final, setup.exe falla en
+     ModifyBootEntries (mismo motivo) -> ChildCompletion\setup.exe = 3 offline (ya con specialize
+     terminado).  Procedimiento completo: claude/reinstalacion-22631-specialize.md.
+[OK] Nombre del equipo e inicio de sesion automatico: unattend.xml con ComputerName TABLET-T500 en
+     specialize y <Domain>TABLET-T500</Domain> en AutoLogon (ya no hace falta -ArreglarLogon).
+[OK] dam activo (Start=1): ya no da 0xCE con el mapa de memoria corregido.  17-patch-partmgr ya no
+     lo desactiva por defecto (-Desactivar dam si hiciera falta).
+[OK] Apagado: el boton de apagar se quedaba en pantalla negra.  Era el inicio rapido (hibernacion).
+     Solucion: powercfg /h off.  (shutdown /s ya funcionaba.)
+[OK] Linea verde de keepalive: es el bit 16 de Modo.  Puesto Modo 7 (23 - 16) con
+     17-patch-partmgr.cmd -Keepalive 7.
+[OK] Pantalla en horizontal: se puede girar a mano desde Configuracion > Pantalla > Orientacion.
+
+--- Tactil ---
+[OK] Himax HX83102E por SPI: driver HimaxSpiTouch (KMDF + VHF).  En 22631 instalado offline con
+     dism /add-driver /forceunsigned; firmware en System32\drivers\Himax_firmware_lide_hsd.bin.
+     Stage=6, ResetGpio=0 (reset por software).  Documentado en claude/avance-tactil-funcionando.md.
+
+--- USB, carga y bateria (rama feat/pmic-usb-bateria, dentro de HimaxSpiTouch.sys) ---
+[OK] USB host: USBXHCI, UrsSynopsys, UrsCx01000, USBHUB3 con Start=3 (funcionan con la UEFI xhci).
+[OK] Deteccion en caliente de teclado/raton/hub, NATIVA (2026-12-12): la causa era el ahorro de
+     energia del USB: Windows dormia el controlador y sin el PEP de Qualcomm no despierta al enchufar.
+     Solucion: quitar la suspension selectiva de USB (powercfg ... 2a737441-1930-4402-8d77-b2bebba308a3
+     48e6b7a6-50f5-4782-a5d4-53bb8f07e226 = 0, AC y DC) y desmarcar "Permitir que el equipo apague
+     este dispositivo" en el concentrador raiz y la controladora.  Con eso la tarea UsbRescan sobra
+     (desactivada).  Solucion anterior, por si hiciera falta: el USB solo veia los dispositivos al
+     "buscar cambios de hardware".  El driver lee el bit "conectado" de los puertos del xHCI (PORTSC, 0x04E00000) y
+     avisa por el evento Global\HimaxUsbRescan; la tarea programada UsbRescan (SYSTEM, al arrancar)
+     ejecuta C:\usb-rescan.ps1 -> pnputil /scan-devices.
+     La tarea se crea con windows\instalar-rescan.cmd (Register-ScheduledTask con
+     AllowStartIfOnBatteries: con schtasks no arrancaba porque Windows ya ve una bateria).
+[OK] Carga en Windows: la UEFI deja el OTG (5 V de salida) siempre encendido y el Type-C en solo
+     SINK, asi que nunca cargaba.  El driver lee el PMI632 por SPMI; al detectar un cargador (VBUS
+     externo con el OTG encendido) apaga el OTG (registro 0x1140) y carga a ~1,85 A; al quitarlo lo
+     vuelve a encender para el teclado.  Es la unica escritura al PMIC.
+[OK] Bateria en Windows: clase de bateria (battc.sys) enganchada al dispositivo del tactil.  Icono,
+     %, enchufado/cargando, temperatura (si hay CW2017).
+     Documentado en claude/pmic-usb-c-carga.md.
+[OK] % real de la bateria: medidor CW2017 (I2C 0x63) en el bus SE2 = GPIO6 SDA / GPIO7 SCL, leido
+     con I2C por software en los pines (en modo FIFO el SE2 se colgaba; en Android usa DMA GPI).
+     Da el mismo % que TWRP.  Si no contesta, el driver vuelve al contador de carga.
+[OK] Tactil al arrastrar con el rendimiento al maximo: perdia el dedo.  Hilo del tactil en prioridad
+     de tiempo real + retencion de 2 lecturas antes de soltar un dedo.  Ya va fluido.
+     Driver probado: run 49001183105 (99840 bytes, rama feat/pmic-usb-bateria).
+[OK] USB-C sin voltaje cuando no hay nada conectado (modo DRP, UsbMode=1 por defecto; desactiva la
+     proteccion de humedad 0x1572 bit4; vuelve a UsbMode 0 si el periferico se desconecta 2 veces al
+     dar 5 V).  Probado 14-dic: nada -> sin tension, teclado -> 5 V (tarda unos segundos), cargador ->
+     carga, y vuelta a "nada" al quitarlos.  Sin caidas a UsbMode 0.
+[OK] Aviso de carga lenta (17-dic): T500Pmic publica APSD (0x1308) y "Lento" (SDP o sin tipo, Rp por
+     defecto, tras 3 s); T500UsbC manda SlowCharging/NominalCharging.  ModoCargador=2 (estado de carga)
+     ya no cuelga Windows desde que la bateria esta en T500Pmic.  Probado: avisa en puerto de PC.
+[OK] Doble toque para despertar (17-dic): HimaxSpiTouch se entera de que la pantalla se apaga
+     (PoRegisterPowerSettingCallback GUID_CONSOLE_DISPLAY_STATE); con ella apagada no manda toques a
+     Windows y un doble toque (<300 ms cada uno, <500 ms entre ellos, <150 puntos) pulsa un boton de
+     encendido virtual (2a coleccion HID: System Control / System Power Down, report ID 3).  3 s de
+     espera tras despertar.  DobleToque=0 lo quita.  Probado con Modern Standby: funciona.
+[OK] Temperatura para Windows (17-dic): UEFI Mu-gta4lwifi-RELEASE-memdtb-xhci-tactil-irq-tz.img
+     (tools/zona-termica.py + acpi/zona-termica.asl): ThermalZone \_SB.TZ0 en el DSDT (en el hueco de
+     quitar los _STA de CPU0-7), _TMP = max(TSENS 6 Gold, TSENS 10 Silver); _TZP=50 en el SSDT de
+     Samsung (en lugar de Scope(TSC1){_STA}).  Ver: Get-CimInstance -Namespace root/wmi
+     MSAcpi_ThermalZoneTemperature (como administrador).  Probado: funciona.
+[OK] Tactil con interrupcion real (15-dic): UEFI Mu-gta4lwifi-RELEASE-memdtb-xhci-tactil-irq.img
+     (tools/tactil-irq.py: en el _CRS de TSC1 cambia la region 0x00D00000 por Interrupt GSIV 259 =
+     GIC SPI 227, resumen del TLMM).  HimaxSpiTouch: ISR/DPC, GPIO80 con destino APSS (INTR_CFG bits 5-7
+     = 3) y espera al flanco (6 ms con dedo puesto, 1 s sin dedo).  Sin recurso o con Irq=0: sondeo.
+     OJO: leer los registros de otros GPIO del TLMM (pines protegidos) REINICIA la tablet al momento.
+[OK] Drivers separados (15-dic, rama feat/drivers-separados -> main):
+     HimaxSpiTouch = solo tactil (acelerometro quitado por ahora; codigo en el repo).
+     T500Pmic (ROOT\T500Pmic, clase Battery, VHF): bateria, carga, USB-C DRP, estado Type-C, botones, hora.
+     T500Plataforma (ROOT\T500Plataforma, clase System): gobernador de CPU y brillo.
+     Instalar: drivers\instalar-separados.cmd (copia Parameters de HimaxSpiTouch a los nuevos) y luego
+     cambiar HimaxSpiTouch.sys en modo disco.  Los nuevos no arrancan si existe el evento HimaxUsbRescan
+     (= HimaxSpiTouch antiguo cargado).  Logs: C:\Windows\T500Pmic.log, T500Plataforma.log.
+     Archivos nuevos del DriverStore: takeown /a + icacls antes de sobrescribirlos.
+[OK] Hora: el RTC del PM6125 se lee en RDATA 0x6048 (0x6040 es WDATA: daba siempre 0).  Desfase en
+     Parameters\RtcOffset2 (de T500Pmic).  Probado: apagada y encendida, Windows arranca con la hora bien.
+[OK] UEFI RELEASE (Mu-gta4lwifi-RELEASE-memdtb-xhci-tactil.img) flasheada otra vez el 15-dic y arranca.
+     Una vez se apago al arrancar justo despues de poner la hora; no se repitio (fallo puntual).
+[OK] Conector USB-C para Windows (14-dic, rama feat/usbc-ucm): driver T500UsbC (cliente de UcmCx,
+     dispositivo raiz ROOT\T500UsbC, clase UCM, sin ACPI).  HimaxSpiTouch publica el estado del Type-C
+     en el callback \Callback\T500TypeC (drivers/common/t500typec.h; TypeC=0 lo apaga); T500UsbC se lo
+     pasa a Windows.  Instalar: instalar-usbc.cmd (T500Instalar.exe crea el dispositivo raiz).
+     Log C:\Windows\T500UsbC.log.  Parametros (Services\T500UsbC\Parameters): Activo (1), Roles (0x3E),
+     ModoCargador (1).  OJO: avisar del ESTADO DE CARGA (ModoCargador=2) cuelga Windows al conectar
+     un cargador (UcmConnectorTypeCAttach no vuelve).  Sin el estado de carga: teclado y cargador
+     conectan/desconectan bien.  Recuperar si se cuelga: Services\T500UsbC Start=4 en el registro offline.
+     El archivo del DriverStore de T500UsbC necesita takeown /a + icacls para sobrescribirlo.
+
+--- CPU, botones, hora, temperatura (dentro de HimaxSpiTouch.sys) ---
+[OK] Los 8 nucleos: sin numproc.  La UEFI deja Silver (0-3) a 1305 MHz y Gold (4-7) a 300 MHz y
+     Windows no cambia la frecuencia sin el PEP de Qualcomm.  Gobernador propio (cpugov.c, tipo
+     schedutil, cada 50 ms) sobre qcom,cpufreq-hw (0x0F521000 / 0x0F523000, escalon en +0x920).
+     Parametros CpuGov (1), CpuPerf0/1 (fijo), CpuGovMs (50).  Guarda CpuGovGuard.
+[OK] Temperatura: TSENS (0x04411000).  TempCpu/TempMax (decimas de grado) en Parameters.  Limite
+     termico: a partir de CpuHotC (85 C) baja la frecuencia maxima; vuelve por debajo de 75 C.
+[OK] Botones: Vol+ (GPIO5 del PM6125), Vol- y encendido (PON del PM6125) como teclas HID (VHF).
+[OK] Hora: RTC del PM6125 + desfase guardado (RtcOffset); se aplica al arrancar.
+[OK] Suspension: funciona.
+
+--- Brillo de la pantalla ---
+[OK] El panel HX83102E recibe el brillo por DSI (DCS 0x51, 12 bits, 0x02D-0xFFF, byte alto primero).
+     HimaxSpiTouch (brillo.c) lo manda por el controlador DSI0 (0x05E94000) en modo FIFO, como Linux.
+     Probado: 10-100 % funciona.  Parametros: BrilloStage (0 nada, 1 solo leer registros, 2 enviar),
+     Brillo (0-100, se aplica en 1 s).  Cambiar: reg add HKLM\SYSTEM\CurrentControlSet\Services\
+     HimaxSpiTouch\Parameters /v Brillo /t REG_DWORD /d 60 /f
+[X]  Control de brillo de Windows con driver de pantalla propio (drivers/T500Display, muestra KMDOD
+     + DXGK_BRIGHTNESS_INTERFACE): instalado sobre "Adaptador de pantalla basico" (ROOT\BasicDisplay)
+     Windows se quedaba en la rueda de carga.  ntbtlog: el driver no cargaba y dxgkrnl tampoco; el
+     dispositivo quedo ligado al servicio T500Disp y Windows ya no usa BasicDisplay ni en modo seguro.
+     RECUPERACION (2026-12-13): offline, Enum\ROOT\BasicDisplay\0000 Service = BasicDisplay (esa clave
+     solo la escribe SYSTEM: schtasks /create /ru SYSTEM ... /tr "reg add ..." y schtasks /run); arrancar
+     (escritorio en negro) -> Ctrl+Mayus+Esc -> cmd admin -> pnputil /delete-driver oem2.inf /uninstall
+     /force -> reiniciar.  Pendiente averiguar por que no arranca el KMDOD antes de reintentar.
+
+--- PEP propio (drivers/T500Pep) ---
+[OK] Driver de arranque (Group "Boot Bus Extender"; "Core Platform Extensions" lo rechaza winload),
+     registrado con PoFxRegisterPlugin.  Con Parameters\Modo=11 acepta los 8 procesadores y hace el
+     reposo WFI (igual que sin PEP; no ahorra todavia).  Firma: el CI refirma con un certificado
+     valido desde 2020 (el reloj del firmware va por detras y winload daba 0xc0000428).
+[X]  Apagado de nucleos (core power collapse), 18-dic con la UEFI desde fuente (feat/uefi-fuente):
+     _LPI solo WFI arranca bien.  Con WFI + CorePC Windows solo acepta 1 estado (evento 55 de
+     Kernel-Processor-Power: "LPI (estados 1)") porque el temporizador del nucleo se para en el apagado
+     (qcom,use-broadcast-timer) y quitamos ALWAYS_ON del GTDT; Windows no usa el QTimer del GT block
+     para despertar.  Con ALWAYS_ON (variante pcao) usa CorePC y se cuelga en la rueda.  Haria falta un
+     temporizador de despertar (extension del HAL tipo Qualcomm).  Aparcado.  PEP Modo 43/59/1 probados.
+[--] Velocidad decidida por Windows (19-dic: vuelve a PENDIENTE, a peticion del usuario), 18-dic: (a) ACPI _CPC/_PSD (tabla CPC, rama feat/cpc): evento 55
+     "rendimiento: Ninguno", Windows ARM no lo usa.  (b) PEP Modo=139: evento 55 = "Complemento de motor
+     de energia" (acepta las velocidades) pero tras la configuracion nunca envia FEEDBACK_READ, PERF_SET,
+     PERF_SET_STATE ni PERF_CHECK_COMPLETE.  Sin contador (PerfFbk=0) ni siquiera pregunta las velocidades.
+     Probado PerfFbk 1/2 y PerfDisc 0/1.  Sin documentacion ni nadie que lo haya resuelto (otros ports usan
+     gobernador propio).  ParkingSupported=TRUE (PerfPark=1) probado: Windows tampoco envia PARK_*.
+     Aparcado: el motor de rendimiento de Windows no arranco con el PEP propio.
+     CAUSA ENCONTRADA (19-dic, ingenieria inversa de fxppm.sys 22631, el driver de procesador de ARM64):
+     el validador del _CPC (funcion en +0x23E58, comprueba campo a campo con la tabla de +0xA650) solo
+     admite registros SystemIO (1), PCC (0x0A), FFH (0x7F, con AccessSize 0x40 y direccion != 0) o
+     enteros donde se permiten; un registro SystemMemory (0) con direccion da error (traza 0x3A).  Nuestra
+     tabla usaba SystemMemory -> "Error en la validacion del objeto ACPI _CPC" (powercfg /energy).
+     Opciones: PCC (tabla PCCT + buzon en memoria; nuestro driver haria de "plataforma") o FFH (falta ver
+     que hace fxppm con un registro FFH de rendimiento en ARM64).  UEFI de prueba: rama feat/cpc2.
+     Pista previa (19-dic): con la tabla _CPC, Kernel-Processor-Power 54 dice "los controles de energia del
+     procesador de colaboracion se deshabilitaron debido a un problema de firmware": Windows SI lee el _CPC
+     pero lo rechaza al validarlo.  Revisar que exige Windows ARM64 (revision del paquete _CPC, tipo de
+     registros: FFixedHW / memoria / PCC, _PSD, rangos de rendimiento) y corregir la tabla.
+     Se mejora el gobernador propio: CpuPerfil=1 (rapido) y ajustes en vivo.
+
+=========================================================================
+PENDIENTE (orden propuesto)
+=========================================================================
+[OK] Gobernador por modos (20-dic, PROBADO): CpuModo 0 ahorro, 1 normal, 2 rendimiento, 3 maximo,
+     4 personalizado (CpuMargen, CpuSatur, CpuBajada, CpuMin0/1, CpuMax0/1, CpuSalto, CpuArrastre, CpuHotC).
+     Limite de temperatura en todos (tambien con CpuPerf0/1).  windows\cpu-modo.cmd.  OJO: T500Plataforma
+     se carga desde el DriverStore (ServiceBinary %13%), no desde System32\drivers.
+[OK] Quick Charge a 9 V (20-dic, PROBADO con el cargador del coche QC 3.0).  USB-C 3 A a 5 V: ~2 A a la bateria.
+[OK] Aviso de humedad del USB-C (0x150B bit7, 20-dic): a veces se enciende cargando y el PMIC corta la carga.
+     T500Pmic (PROBADO 20-dic): cargador puesto y carga parada -> reconexion a los 2, 5 y 10 s; si sigue,
+     no se fuerza: SinCargaAviso=1 (2 con humedad) y Windows recibe "no carga".  Probado: vuelve a cargar tras
+     1 reintento y Windows ya no avisa en falso.
+[--] UEFI 2026-12-20 (binarios\Mu-gta4lwifi-SM-T500-2026-12-20.img, SIN PROBAR): tabla T500DEV con SMTA0001
+     (T500Pmic), SMTA0002 (T500Plataforma), SMTA0003 (T500UsbC); INF con ACPI\SMTA000x y ROOT\ (UEFI antiguas).
+     + panel dormido y carga rapida en la pantalla de carga, reinicio con cable.  PROBADA (20-dic): los 3
+     dispositivos y sus drivers solos.  SubirCpu (CPU media antes de Windows) QUITADO: dejaba la memoria a
+     1,1-1,5 GB/s (todo lento); sin el, 4,1 GB/s.  RamRapidaDxe: la DDR ya esta a 1555 MHz (no hace falta).
+     Medido en Windows (vigia, DdrDir=0x447D220, 20-dic): la DDR sigue a 1555 MHz siempre.  La lentitud de la
+     tarde era el gobernador desactivado por su guarda (CpuGov=0 tras un arranque cortado); con el: 3,6-4,1 GB/s.
+     Guarda nueva: solo tras 2 arranques cortados seguidos, y solo ese arranque (no deja CpuGov=0).
+     Variante -microsd-experimental: SDC2 (QCOM24BF, 0x04784000, GSIV 382) sin GPIO de deteccion ni
+     alimentacion de la tarjeta: puede no ver la tarjeta.  Instalacion existente: windows\pasar-a-acpi.cmd.
+     microSD (TWRP, 20-dic): mmc1 en 4784000.sdhci OK; vmmc = pm6125_l22 2,952 V, vqmmc = pm6125_l5 1,648 V.
+     Pendiente (tras reinstalar): que la UEFI encienda L22/L5 (los controla el RPM: PmicDxe) y los relojes de SDC2.
+[--] preparar-imagen nuevo (SIN PROBAR): asistente normal + BypassNRO + NoAutoUpdate, -Automatica (unattend),
+     drivers en la imagen, SetupComplete.cmd -> primer-inicio.cmd + activar-winre.cmd /auto, WinRE preparado
+     (preparar-winre -Imagen).  CI deja los paquetes en ramas paquetes-drivers-main / paquetes-uefi-*.
+[--] Instalacion desde cero probada de principio a fin (19-dic, acordado): revisar cada paso, reinstalar
+     siguiendo solo la guia y, si algo falla, corregir los scripts y empezar otra vez hasta que salga entera.
+     preparar-imagen: por defecto asistente (OOBE) normal SIN unattend.xml, con BypassNRO ("No tengo
+     Internet"; quitarlo cuando haya WiFi) y SetupComplete.cmd; opcion -Automatica con el unattend de ahora.
+[--] Drivers nativos sin primer-inicio/T500Instalar (19-dic, acordado): la UEFI (proxima compilacion)
+     declara en el ACPI los dispositivos de T500Pmic, T500Plataforma y T500UsbC; sus INF pasan de ROOT\
+     a ACPI\ y preparar-imagen los mete en la imagen (Windows los instala solo).  Energia y
+     actualizaciones en el registro de la imagen.  Certificado instalado por preparar-imagen.
+     testsigning sigue haciendo falta (Windows solo carga drivers de nucleo con firma de Microsoft, y
+     partmgr/volmgr parcheados ya no la tienen).
+[OK] WinRE con tactil, USB y pantalla en horizontal (19-dic, PROBADO): windows\preparar-winre.cmd <letra>
+     (partmgr/volmgr parcheados, HimaxSpiTouch + firmware, T500VhfRE.inf en lugar de hidvhf.inf, que incluye
+     MsHidKmdf.inf y WinRE no lo trae; OsDefaultRoleSwitchMode=1; orientacion copiada de Windows;
+     winpeshl.ini lanza windows\winre\t500-inicio.cmd: drvload del VHF y USB sin suspension selectiva).
+     En la tablet: C:\T500\activar-winre.cmd (reagentc + testsigning en TODAS las entradas del BCD).
+     Logs de WinRE: crear C:\T500\winre-diag antes de entrar.  Pendiente: meterlo en preparar-imagen.
+[OK] Carga con la tablet apagada (18-dic, rama feat/carga-apagada, UEFI CargaApagadaDxe): PON_REASON1
+     (PM6125 0x08C0) 0x80 boton, 0x40 cable, 0x01 reinicio; pantalla de carga si (razon & 0xC0) == 0x40
+     (tambien reinicio con cargador).  % del CW2017.  Boton 1 s = Windows; sin cable 2 s = apagar.
+     Proxima compilacion: reinicio con cable de PC (APSD SDP) arranca Windows (adb reboot desde TWRP).
+     Version con datos de carga (run 50362018896): tension en mV; ademas: % con decimal,
+     corriente, potencia, temperatura, estado, tipo de cargador y limite de entrada, velocidad (%/s y
+     %/min, tras 1 min) y tiempo hasta el 100 % (por velocidad medida o, antes, por la corriente).
+[OK] 0. Logs apagados por defecto (18-dic): HimaxSpiTouch, T500Pmic, T500Plataforma (incluido el vigia)
+     y T500Pep; Parameters\Log=1 para depurar.  T500UsbC tambien (19-dic).
+[OK] Teclado tactil en la pantalla de inicio de sesion (19-dic): EnableDesktopModeAutoInvoke=1 en HKCU y HKU\.DEFAULT.
+[--] 1. Probar el driver de pantalla T500Display (control de brillo de Windows).
+[..] 3. keepalive.sys (17-dic): el hilo que no duerme (Modo bit 2) gastaba ~2 nucleos ("System" 28 %)
+        y dejaba los Gold siempre al maximo.  Desactivado del todo (Start=4, decision del usuario);
+        se bloqueo una vez a los ~2 min, sin repetirse de momento.
+[X]  RAM lenta como causa (18-dic): la DDR ya esta a 1555 MHz (la maxima de la tabla de DDRInfoDxe,
+     protocolo DDRGetInfo rev 0x40000) antes de arrancar Windows.  Copia de memoria con los Gold:
+     3,2-3,6 GB/s con y sin RamRapidaDxe; la medida de 1,2 GB/s fue con Windows ocupado tras arrancar.
+     RamRapidaDxe se queda en el repo pero fuera de la UEFI.
+[..] Lentitud extrema con artefactos en pantalla y bloqueo (desde 22631; sobre todo con mucha carga
+        de golpe, al abrir varios programas).  Sin errores de disco, memoria ni temperatura en los
+        logs.  Sospecha: la RAM (DDR) no sube de velocidad (en Android lo pide el driver de bus de
+        Qualcomm) y la pantalla se queda sin ancho de banda.  Vigia en T500Plataforma (rama
+        feat/vigia): cada 10 s carga por nucleo, int/s, % DPC/ISR, MHz y temperatura, y avisa si su
+        hilo tarda en despertar.  Prueba: 8 tareas Start-Job { while ($true) {} }.
+[OK] 6. Mapa de memoria, TSC1, IRQ y zona termica en el codigo de la UEFI (18-dic, feat/uefi-fuente).
+[OK] Revision del sistema (19-dic, desde la torre): DISM /ScanHealth offline solo marca partmgr.sys y
+     volmgr.sys (los parches; al ser enlaces duros, tambien cambio la copia de WinSxS).  NO usar
+     dism /RestoreHealth ni sfc /scannow: pondrian los originales -> 0x7B.  Eventos: MapsBroker 7023
+     (92, inofensivo), NlaSvc/netprofm sin red, Kernel-Processor-Power 54 = CPPC deshabilitado (prueba
+     _CPC del 18-dic), utilman.exe (accesibilidad de la pantalla de inicio) falla en Windows.UI.Xaml,
+     cuelgues de explorer/ShellExperienceHost el 18-dic (la lentitud).  Falta en la tablet: Appx y pnputil /problem.
+[--] Gobernador afinado (19-dic, rama feat/gobernador-salto, run 50509444821, SIN PROBAR): CpuSalto (30),
+     CpuArrastre (1), CpuMin1 (1) en el perfil rapido.  Recomendado: CpuPerfil=1 y Log=1.
+[--] Tactil con otros paneles: abujcec (issue #1) funciona con hx83102e_hlt_auo usando Himax_firmware_hlt_auo.bin
+     copiado como Himax_firmware_lide_hsd.bin (tutorial actualizado).  Idea: que el driver elija el firmware solo.
+[--] microSD: SDC2 no esta en el ACPI (0x04784000, IRQ 382/385, CD GPIO 88, L22/L5/L7).  Primero probar en TWRP
+     si la ranura funciona (el usuario cree que esta estropeada).
+[..] UEFI, proxima compilacion (19-dic, en main sin compilar): sin la SSDT comun (SSDE, codigo 28) y
+     CargaApagadaDxe pone la CPU a velocidad media al arrancar Windows (escalon central de cada grupo) para que la
+     instalacion y el arranque no vayan a 1305/300 MHz hasta que carga T500Plataforma.  Pantalla de carga: al
+     ponerse en negro (20 s) el panel se duerme por DSI (DCS 0x28+0x10, sin retroiluminacion); se despierta
+     (0x11+0x29) con una pulsacion y antes de arrancar Windows.
+[X]  Velocidad por Windows con PCC: descartado (19-dic); el gobernador propio es igual o mejor.
+[OK] Internet por anclaje USB del movil (19-dic): funciona con los drivers de Windows; YouTube fluido hasta 720p
+     (decodificacion por software, sin GPU).
+[--] 7. ACPI\SSDE problema 28 (sin driver).  Sin impacto conocido.
+[OK] Suspension del tactil (17-dic, PROBADO: modos 1 y 2 despiertan bien; por defecto 2): HimaxSpiTouch
+     Parameters\Suspension 0 = como antes (doble toque por software), 1 = tactil apagado (sense off) y
+     panel dormido (DCS 0x28/0x10), 2 = doble toque nativo (SMWP 0x10007F10 = A55AA55A + panel dormido;
+     gesto = 4 bytes iguales + CC 44).  Modo 3 (PROBADO, por defecto): 1 con el
+     ahorro de bateria activado y 2 sin el (GUID_POWER_SAVING_STATUS).  El panel lo duerme/despierta T500Plataforma por DSI
+     (\Callback\T500Panel; 0x11/0x29 al despertar).
+[OK] Carga rapida (17-dic): con cargador USB-C de 3 A, ICL 3000 mA (efectivo ~1900-2100 mA por AICL)
+     y FCC 2500 mA; se restaura al desconectar.  JEITA activo.  Parametros de T500Pmic: CargaRapida,
+     FccMa, IclMaxMa, QuickCharge, IclQcMa.  Quick Charge a 9 V preparado pero SIN PROBAR (falta un
+     cargador QC).  USB-PD: imposible, el PMI632 no tiene PD (comentario en qpnp-smb5.c de Qualcomm).
+[OK] T500UsbC: log apagado por defecto (run 50495565208), instalado 19-dic.
+[--] USB-C, lo que falta (15-dic):
+        - Carga rapida USB-PD: el PMI632 no soporta PD; con el EP-T2510 el maximo es 5 V / 3 A (15 W).
+        - Modo dispositivo ante otro PC: el controlador solo es host con esta UEFI.
+        - Salida de video por USB-C (DisplayPort): haria falta el driver grafico de Qualcomm.
+        - Audio por USB-C: se detecta el accesorio, pero no hay driver de sonido.
+[X]  Giro AUTOMATICO: el BMI26x lo lleva el ADSP (bus SE5 protegido).  El giro manual funciona.
+[X]  Sin el ADSP / modem de Qualcomm no son viables: audio, WiFi, GPU acelerada, camaras, sensores.
+[--] Bluetooth: chip por UART (SE3); haria falta driver y firmware de Qualcomm.  Dificil.
+[OK] BCD en Windows (19-dic, RESUELTO con Control\Syspart: bcdedit /enum ya funciona): bcdedit da "No se puede encontrar el dispositivo de sistema solicitado"
+     (0xC0000452) y HKLM\BCD00000000 no se carga al arrancar, aunque SystemPartition = \Device\HarddiskVolume76,
+     FirmwareBootDevice = multi(0)disk(0)rdisk(0)partition(76) y Get-Partition marca la 76 IsSystem.  Ingenieria
+     inversa de ntoskrnl (22621, funcion en +0x751750, llamada desde +0x751670): la biblioteca BCD del nucleo
+     busca primero HKLM\SYSTEM\CurrentControlSet\Control\Syspart, valor SystemPartition (ruta de dispositivo,
+     se valida con IOCTL_STORAGE_GET_DEVICE_NUMBER); si no existe, recorre \Device\HarddiskVolume* y no da con la
+     nuestra.  Cambiar el tipo GPT de la 76 a ESP con diskpart NO sirvio.  Solucion (probada):
+       reg add HKLM\SYSTEM\CurrentControlSet\Control\Syspart /v SystemPartition /t REG_SZ /d \Device\HarddiskVolume76 /f
+     Lo ponen 5-montar.cmd (si falta) y preparar-imagen.  Tipo GPT de la 76: 5-montar la pone como datos basicos
+     para darle letra; "5-montar.cmd -Cerrar" la devuelve a ESP (c12a7328-...) al terminar (opcional).  Falta comprobar en una instalacion limpia si con esto
+     specialize termina sin quitar Sysprep_Online_Specialize_Bcd ni arreglar-setup.  Siguiente: WinRE.
+[..] WinRE con drivers (19-dic, SIN PROBAR): windows\preparar-winre.cmd K (desde el PC, modo disco: parchea
+     partmgr/volmgr y anade el tactil y su firmware a Winre.wim -> K:\Recovery\WindowsRE) y en la tablet
+     activar-winre.cmd (reagentc + testsigning/nointegritychecks en la entrada de WinRE).  Entrar: shutdown /r /o /t 0.
+[--] WinRE (notas previas, 19-dic): estaba desactivado (recoveryenabled no).  Hacia falta:
+     1) arreglar el BCD/ESP para que Windows reconozca la ESP (particion 76) como particion de sistema
+        (es lo que hace fallar Sysprep_Online_Specialize_Bcd y ModifyBootEntries);
+     2) un sitio para winre.wim: no se pueden crear particiones (la GPT principal del eMMC no se puede
+        cambiar), asi que lo mas viable es dejarlo en la propia particion de Windows
+        (reagentc /setreimage /path C:\Recovery\WindowsRE) o probar otra particion de Samsung que sobre.
+[--] Hibernacion e inicio rapido: quitados (powercfg /h off, 17-dic).  OJO si se reactivan: tras un
+     apagado con inicio rapido, borrar K:\hiberfil.sys antes de tocar nada en modo disco.
+
+=========================================================================
+DESCARTADO
+=========================================================================
+[X] Watchdog APSS como causa de las congelaciones (W000 7FFFF/FFFFF, apagado).
+[X] CNTFRQ / parche de frecuencia del timer (solo Exynos).
+[X] bootmgfw.efi, BCD, GPT como causa del primer cuelgue (era el mapa de memoria).
+[X] Reset del tactil por GPIO 71 y GPIO 74 (escribir el CTL de 31/74 reinicia el SoC).
+[X] dam.sys como causa de BrokerInfrastructure (era specialize sin terminar).
+[X] Detectar el teclado por el PMIC: con el OTG siempre encendido el Type-C no ve nada; se usa PORTSC.
+[X] CW2017 en el SE1 (0x04A84000): NACK en 0x63; ahi solo estaba el pm8008 (no montado).
+
+=========================================================================
+CPU (SM6115)
+=========================================================================
+4x Kryo 260 Silver (cpu0-3) 300-1804 MHz (8 escalones) + 4x Kryo 260 Gold (cpu4-7) 300-2016 MHz
+(9 escalones).  La MADT marca Silver como eficientes y Gold como rapidos.  Frecuencia: gobernador
+de HimaxSpiTouch.  Reposo: PEP T500Pep (Modo 11).
+
+=========================================================================
+OPERATIVA
+=========================================================================
+- Modo disco: TWRP + 3-massstorage.cmd.  OJO: la letra cambia (J:, K:...); comprobar con Get-Volume.
+- Registro offline: reg load HKLM\T <letra>:\Windows\System32\config\SYSTEM ... reg unload HKLM\T.
+  En PowerShell usar sc.exe (sc es Set-Content).
+- Driver tactil/PMIC: sobrescribir el .sys en
+  <letra>:\Windows\System32\DriverStore\FileRepository\himaxspitouch.inf_arm64_*\ (desde PowerShell
+  con Get-ChildItem ... | % { Copy-Item ... }).  Artefactos: GitHub Actions del repo, rama del driver.
+- Logs: C:\Windows\HimaxSpiTouch.log (lineas PMIC/CW/BAT/USB/GOV/BTN/BRILLO), C:\Windows\T500Pep.log.
+- Pantalla azul con parametros: CrashControl DisplayParameters=1 (activado).
+- Ultimos binarios probados: repo privado SM-T500-respaldo, carpeta drivers-actuales\.
+- Parametros del driver (Services\HimaxSpiTouch\Parameters): Stage, ResetGpio, PmicDiag, PmicAuto,
+  PmicBattery, PmicRescan, PmicXhci, PmicMs, CwBus (9 = sin CW2017), UsbMode, CpuGov, CpuHotC,
+  BrilloStage, Brillo.  Guardas que se ponen solas si algo reinicia: PmicGuard, XhciGuard, CwGuard,
+  CpuGovGuard, BrilloGuard.
+- Reinstalar: claude/reinstalacion-22631-specialize.md.  ISO 22631.7714 Pro de uupdump.
+- Respaldo privado (kit, logs, backup de particiones): repo QuickGame2009/SM-T500-respaldo.
+
+== 20-dic tarde: reinstalacion desde cero (en curso) ==
+- Kit nuevo descargado de GitHub en C:\Users\sbeut\Downloads\SM-T500\kit-nuevo (PC desktop-vvh0g78), firmware del tactil ya copiado.
+- preparar-imagen fallaba: "Acceso denegado" al crear Specialize.xml.orig en la imagen (carpetas de TrustedInstaller).
+  Corregido: copia en imagen\, y Escribible() da permiso en System32\drivers, Setup\Scripts, Panther y Winre.wim.  Sin probar aun.
+- La ISO de uupdump salia 22621.1: la conversion no integraba las actualizaciones porque C:\MountUUP seguia montado
+  de una conversion cancelada (0xc1420114 + archivo bloqueado, probablemente Defender).  Tutorial (paso 3) actualizado.
+- Siguiente: limpiar C:\MountUUP, convertir de nuevo, comprobar 22631.7714 con dism, preparar-imagen, UEFI 2026-12-20,
+  5-montar -Formatear, apply-windows, primer arranque (asistente normal).  Despues: guia publica (limpiar raiz del repo,
+  README, release con UEFI + drivers).

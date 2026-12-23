@@ -3,7 +3,7 @@
  *
  * En Windows para ARM la gestión de energía del procesador (reposo de los núcleos y
  * velocidad) la hace un PEP del fabricante.  Para este chip no existe, así que los núcleos
- * nunca entran en reposo profundo y la velocidad la lleva el gobernador de HimaxSpiTouch.
+ * nunca entran en reposo profundo y la velocidad la lleva el gobernador de T500Plataforma.
  *
  * FASE 1 (esta): solo OBSERVA.  Se registra en el gestor de energía (PoFx) con los manejadores
  * de dispositivos (DPM) y de procesadores (PPM) y apunta qué le pide Windows, sin aceptar nada:

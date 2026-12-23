@@ -1,0 +1,163 @@
+name: Compilar drivers (ARM64)
+
+on:
+  push:
+    paths: ["drivers/**", "tools/T500Instalar/**", "tools/T500Brillo/**", ".github/workflows/build-drivers.yml"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  TOOLCHAIN_KEY: toolchain-vs2022-arm64-wdk22621-v2
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      # Caja de herramientas (compilador ARM64 de VS + WDK) guardada en caché
+      - name: Restaurar caché de herramientas
+        id: tc
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\toolchain-cache
+          key: ${{ env.TOOLCHAIN_KEY }}
+
+      - name: Extraer herramientas de la caché
+        if: steps.tc.outputs.cache-hit == 'true'
+        shell: pwsh
+        run: |
+          tar -C C:\ -xf C:\toolchain-cache\toolchain.tar
+          reg import C:\toolchain-cache\kits.reg
+          Write-Host "Herramientas restauradas desde la caché."
+
+      - name: Instalar ARM64 + WDK (solo si no hay caché)
+        if: steps.tc.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          function Snap($roots) {
+            $d = @{}
+            foreach ($r in $roots) { foreach ($f in [System.IO.Directory]::EnumerateFiles($r, '*', 'AllDirectories')) {
+              try { $i = [System.IO.FileInfo]::new($f); $d[$f.ToLowerInvariant()] = "$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" } catch {}
+            } }
+            return $d
+          }
+          $before = Snap @($vsPath, $kits)
+
+          Start-Process -Wait -FilePath "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe" -ArgumentList "modify --installPath `"$vsPath`" --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --add Microsoft.VisualStudio.Component.VC.Tools.ARM64EC --quiet --norestart --noUpdateInstaller"
+
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?linkid=2196230" -OutFile wdksetup.exe
+          Start-Process -Wait -FilePath .\wdksetup.exe -ArgumentList "/quiet /norestart"
+          $vsix = Get-ChildItem "$kits\Vsix\VS2022" -Filter *.vsix -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($vsix) {
+            $vsixInstaller = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "Common7\IDE\VSIXInstaller.exe"
+            Start-Process -Wait -FilePath $vsixInstaller -ArgumentList "/quiet /admin `"$($vsix.FullName)`""
+          }
+
+          # Guardar solo los archivos nuevos (rutas relativas a C:\)
+          $after = Snap @($vsPath, $kits)
+          $new = $after.Keys | Where-Object { $before[$_] -ne $after[$_] } | ForEach-Object { $_.Substring(3) }
+          Write-Host "Archivos nuevos o modificados: $($new.Count)"
+          New-Item -ItemType Directory -Force C:\toolchain-cache | Out-Null
+          $new | Set-Content C:\toolchain-cache\files.txt -Encoding utf8
+          tar -C C:\ -cf C:\toolchain-cache\toolchain.tar -T C:\toolchain-cache\files.txt
+          reg export "HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows Kits" C:\toolchain-cache\kits.reg /y
+          if (-not (Test-Path "$kits\Include\wdf\kmdf\1.33\wdf.h") -and -not (Get-ChildItem "$kits\Include\wdf\kmdf" -ErrorAction SilentlyContinue)) { throw "WDK no instalado correctamente" }
+          if (-not (Get-ChildItem "$vsPath\VC\Tools\MSVC\*\bin\Hostx64\arm64\cl.exe" -ErrorAction SilentlyContinue)) { throw "Compilador ARM64 no instalado" }
+          Get-Item C:\toolchain-cache\toolchain.tar | ForEach-Object { Write-Host ("Tamaño caché: {0:N0} MB" -f ($_.Length/1MB)) }
+
+      # Se guarda justo tras instalar (ya verificado), sin esperar a que compile el código
+      - name: Guardar caché de herramientas
+        if: steps.tc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\toolchain-cache
+          key: ${{ env.TOOLCHAIN_KEY }}
+
+      - uses: microsoft/setup-msbuild@v2
+
+      # Un driver por carpeta: drivers/<nombre>/<nombre>.sln.  Se intentan todos aunque alguno falle.
+      - name: Compilar los drivers (Debug|ARM64)
+        shell: pwsh
+        run: |
+          $mal = @()
+          foreach ($d in 'HimaxSpiTouch', 'T500Pmic', 'T500Plataforma', 'T500UsbC', 'T500Pep', 'T500Rpm', 'T500Bt', 'T500Sd') {
+            Write-Host "== $d"
+            msbuild "drivers/$d/$d.sln" /p:Configuration=Debug /p:Platform=ARM64 /p:WindowsTargetPlatformVersion=10.0.22621.0 /m /v:m
+            if ($LASTEXITCODE) { $mal += $d }
+          }
+          if ($mal) { throw "No compilan: $($mal -join ', ')" }
+
+      - name: Refirmar T500Pep con certificado antedatado (2020)
+        shell: pwsh
+        run: |
+          # winload comprueba la fecha "NotBefore" del certificado contra el reloj del firmware
+          # de la tablet, que va por detrás: con el certificado de prueba recién creado por la WDK
+          # daba 0xc0000428.  Se firma con uno válido desde 2020.
+          $st = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin","C:\toolchain-cache" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+          if (-not $st) { throw "no encuentro signtool.exe" }
+          $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=SM-T500 Test (2020)" -NotBefore (Get-Date "2020-01-01") -NotAfter (Get-Date "2040-01-01") -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256
+          $pw = ConvertTo-SecureString -String "t500" -Force -AsPlainText
+          Export-PfxCertificate -Cert $c -FilePath "$env:RUNNER_TEMP\t500.pfx" -Password $pw | Out-Null
+          Get-ChildItem drivers/T500Pep -Recurse -Filter T500Pep.sys | ForEach-Object {
+            & $st.FullName sign /fd sha256 /f "$env:RUNNER_TEMP\t500.pfx" /p t500 $_.FullName
+            if ($LASTEXITCODE) { throw "signtool fallo" }
+          }
+
+      - name: Compilar T500Instalar.exe y T500Brillo.exe
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:exe /platform:anycpu /optimize+ "/out:tools\T500Instalar\T500Instalar.exe" "tools\T500Instalar\T500Instalar.cs"
+          if ($LASTEXITCODE) { throw "T500Instalar no compila" }
+          & $csc /nologo /target:winexe /platform:anycpu /optimize+ "/out:tools\T500Brillo\T500Brillo.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "tools\T500Brillo\T500Brillo.cs"
+          if ($LASTEXITCODE) { throw "T500Brillo no compila" }
+
+      # drivers\<nombre>\ con .sys, .inf, .cat y .cer, mas instalar.cmd: es lo que usa windows\preparar-imagen
+      - name: Preparar el paquete
+        shell: pwsh
+        run: |
+          $p = "$env:RUNNER_TEMP\paq"; $d = "$p\drivers"; $pdb = "$env:RUNNER_TEMP\pdb"
+          New-Item -ItemType Directory -Force $d, $pdb | Out-Null
+          foreach ($n in 'HimaxSpiTouch', 'T500Pmic', 'T500Plataforma', 'T500UsbC', 'T500Pep', 'T500Rpm', 'T500Bt', 'T500Sd') {
+            New-Item -ItemType Directory -Force "$d\$n" | Out-Null
+            $sal = Get-ChildItem "drivers/$n" -Recurse -File | Where-Object FullName -match '\\ARM64\\Debug\\'
+            $sal | Where-Object { $_.Extension -in '.sys', '.inf', '.cat', '.cer' } | ForEach-Object { Copy-Item $_.FullName "$d\$n\" -Force }
+            $sal | Where-Object { $_.Name -eq "$n.pdb" } | ForEach-Object { Copy-Item $_.FullName $pdb -Force }
+            if (-not (Test-Path "$d\$n\$n.sys")) { throw "Falta $n.sys" }
+          }
+          # T500Pep es un servicio de arranque: solo .sys y .cer
+          Get-ChildItem "$d\T500Pep" -File | Where-Object { $_.Extension -in '.inf', '.cat' } | Remove-Item
+          Copy-Item tools/T500Instalar/T500Instalar.exe, tools/T500Brillo/T500Brillo.exe, drivers/instalar.cmd $d
+          "Drivers del SM-T500 compilados por GitHub Actions desde el commit $env:GITHUB_SHA ($env:GITHUB_REF_NAME)." | Set-Content "$p\LEEME.txt"
+          Get-ChildItem $p -Recurse -File | ForEach-Object { "{0}  {1}" -f $_.FullName.Substring($p.Length), $_.Length }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SM-T500-drivers
+          path: ${{ runner.temp }}/paq
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SM-T500-simbolos
+          path: ${{ runner.temp }}/pdb
+
+      # El mismo paquete en la rama "paquetes-drivers-<rama>", para poder bajarlo con git
+      - name: Publicar el paquete en su rama
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\SM-T500-drivers.zip"
+          Compress-Archive -Path "$env:RUNNER_TEMP\paq\*" -DestinationPath $zip -Force
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          $rama = "paquetes-drivers-$env:GITHUB_REF_NAME" -replace '[^A-Za-z0-9._-]', '-'
+          git checkout --orphan $rama
+          git rm -rq --cached .
+          Copy-Item $zip SM-T500-drivers.zip
+          git add -f SM-T500-drivers.zip
+          git commit -qm "Drivers de $env:GITHUB_SHA"
+          git push -f origin "HEAD:refs/heads/$rama"

@@ -1,4 +1,4 @@
-/* t500typec.h — estado del USB-C compartido entre HimaxSpiTouch (dueño del PMIC) y T500UsbC
+/* t500typec.h — estado del USB-C compartido entre T500Pmic (dueño del PMIC) y T500UsbC
  * (cliente de UcmCx).  Se comunican con un objeto de callback del kernel, así ninguno depende de
  * que el otro esté cargado: si T500UsbC falla, solo se pierden los avisos del USB-C. */
 #pragma once
@@ -6,7 +6,7 @@
 #define T500_TYPEC_CALLBACK  L"\\Callback\\T500TypeC"
 
 /* Argument1 de ExNotifyCallback */
-#define T500_TYPEC_ESTADO    ((PVOID)(ULONG_PTR)1)   /* HimaxSpiTouch -> Argument2 = T500_TYPEC* */
+#define T500_TYPEC_ESTADO    ((PVOID)(ULONG_PTR)1)   /* T500Pmic -> Argument2 = T500_TYPEC* */
 #define T500_TYPEC_PEDIR     ((PVOID)(ULONG_PTR)2)   /* T500UsbC pide que se reenvíe el estado */
 
 #define T500_TYPEC_VERSION   2

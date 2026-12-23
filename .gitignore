@@ -4,3 +4,8 @@ backup/
 imagen/
 platform-tools/
 *.iso
+bluetooth/
+bluetooth-microsd/
+firmware-bt/
+*.tlv
+apnv*.bin

@@ -32,15 +32,15 @@
   </ImportGroup>
   <PropertyGroup />
   <ItemDefinitionGroup>
-    <ClCompile><WppEnabled>false</WppEnabled><PreprocessorDefinitions>HX_LOG_T500PLAT;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalIncludeDirectories>..\HimaxSpiTouch\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
+    <ClCompile><WppEnabled>false</WppEnabled><PreprocessorDefinitions>HX_LOG_T500PLAT;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalIncludeDirectories>..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
     <Inf><SpecifyArchitecture>true</SpecifyArchitecture><Architecture>arm64</Architecture></Inf>
     <Link><AdditionalDependencies>$(DDK_LIB_PATH)ntstrsafe.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\platdrv.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\cpugov.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\brillo.c" />
-    <ClCompile Include="..\HimaxSpiTouch\src\log.c" />
+    <ClCompile Include="src\cpugov.c" />
+    <ClCompile Include="src\brillo.c" />
+    <ClCompile Include="..\common\log.c" />
     <ClCompile Include="..\common\t500comun.c" />
   </ItemGroup>
   <ItemGroup>

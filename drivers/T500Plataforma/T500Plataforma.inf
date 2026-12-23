@@ -1,5 +1,5 @@
 ; T500Plataforma.inf — gobernador de la CPU y brillo del SM-T500.  Dispositivo ACPI\SMTA0002 (UEFI) o raíz ROOT\T500Plataforma.
-; Se instala con instalar-separados.cmd (T500Instalar crea el dispositivo raíz).
+; Se instala con drivers\instalar.cmd.
 
 [Version]
 Signature   = "$WINDOWS NT$"

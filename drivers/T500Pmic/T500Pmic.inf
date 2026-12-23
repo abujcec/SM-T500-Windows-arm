@@ -1,5 +1,5 @@
 ; T500Pmic.inf — PMIC del SM-T500: batería, carga, USB-C, botones, hora.  Dispositivo ACPI\SMTA0001 (UEFI) o raíz ROOT\T500Pmic.
-; Se instala con instalar-separados.cmd (T500Instalar crea el dispositivo raíz).
+; Se instala con drivers\instalar.cmd.
 
 [Version]
 Signature   = "$WINDOWS NT$"

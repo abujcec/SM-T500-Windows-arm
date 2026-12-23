@@ -42,7 +42,7 @@
     <ClCompile>
       <WppEnabled>false</WppEnabled>
       <PreprocessorDefinitions>%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(IncludePath);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\common;$(IncludePath);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <!-- El driver es "HID source" de VHF: necesita vhf.h y VhfKm.lib -->
     </ClCompile>
     <Link>
@@ -55,7 +55,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\driver.c" />
-    <ClCompile Include="src\log.c" />
+    <ClCompile Include="..\common\log.c" />
     <ClCompile Include="src\clocks.c" />
     <ClCompile Include="src\geni_spi.c" />
     <ClCompile Include="src\tlmm.c" />
@@ -67,7 +67,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\device.h" />
-    <ClInclude Include="src\util.h" />
+    <ClInclude Include="..\common\util.h" />
     <ClInclude Include="src\clocks.h" />
     <ClInclude Include="src\geni_spi.h" />
     <ClInclude Include="src\tlmm.h" />
@@ -77,14 +77,9 @@
     <ClInclude Include="src\report.h" />
     <ClInclude Include="src\hid_desc.h" />
     <ClInclude Include="src\vhfdev.h" />
-    <ClInclude Include="src\pmic.h" />
-    <ClInclude Include="src\i2cbb.h" />
-    <ClInclude Include="src\accel.h" />
-    <ClInclude Include="src\accel_types.h" />
-    <ClInclude Include="src\accel_blobs.h" />
   </ItemGroup>
   <ItemGroup>
-    <Inf Include="inf\HimaxSpiTouch.inf" />
+    <Inf Include="HimaxSpiTouch.inf" />
   </ItemGroup>
   <ItemGroup>
     <FilesToPackage Include="$(TargetPath)" />
