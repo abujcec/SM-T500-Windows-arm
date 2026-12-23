@@ -1,9 +1,6 @@
 name: Compilar UEFI gta4lwifi (SM-T500)
 
-# Uso: sube esta carpeta a un repositorio propio de GitHub y lanza el flujo
-# desde la pestaña Actions > "Compilar UEFI gta4lwifi" > Run workflow.
-# Al terminar, descarga el artefacto Mu-gta4lwifi-DEBUG (recomendado para la
-# primera prueba) o Mu-gta4lwifi-RELEASE.
+# A mano: Actions > "Compilar UEFI gta4lwifi (SM-T500)" > Run workflow.  Lo propio del SM-T500 esta en uefi/.
 
 on:
   workflow_dispatch:
@@ -24,7 +21,12 @@ on:
         default: normal
         options: [normal, silencioso]
       microsd:
-        description: 'Ranura microSD (SDC2) en el ACPI, EXPERIMENTAL: no o si'
+        description: 'Ranura microSD (SDC2) en el ACPI (solo aparece si T500Sd le da corriente): si o no'
+        type: choice
+        default: 'si'
+        options: ['no', 'si']
+      halext:
+        description: 'Tabla CSRT para la extension del HAL (experimental/T500HalExt), PRUEBA: no o si'
         type: choice
         default: 'no'
         options: ['no', 'si']
@@ -81,7 +83,7 @@ jobs:
           git status --short | head -20
 
       - name: Aplicar el port gta4lwifi
-        run: cp -r kit/overlay/. upstream/
+        run: cp -r kit/uefi/overlay/. upstream/
 
       - name: Fecha de compilacion para el reloj de la UEFI
         run: |
@@ -98,11 +100,11 @@ jobs:
 
       - name: Sin _LPI (SSDT original)
         if: ${{ inputs.lpi == 'none' }}
-        run: cp kit/variants/lpi-none/SSDT.aml upstream/Silicium-ACPI/Platforms/Samsung/gta4lwifi/SSDT.aml
+        run: cp kit/uefi/variants/lpi-none/SSDT.aml upstream/Silicium-ACPI/Platforms/Samsung/gta4lwifi/SSDT.aml
 
       - name: _LPI solo con WFI
         if: ${{ inputs.lpi == 'wfi' }}
-        run: cp kit/variants/lpi-wfi/SSDT.aml upstream/Silicium-ACPI/Platforms/Samsung/gta4lwifi/SSDT.aml
+        run: cp kit/uefi/variants/lpi-wfi/SSDT.aml upstream/Silicium-ACPI/Platforms/Samsung/gta4lwifi/SSDT.aml
 
       - name: Temporizador del núcleo no "siempre encendido" (con apagado de núcleos)
         # En el apagado del núcleo (pc) el temporizador de la CPU se para (qcom,use-broadcast-timer en el
@@ -116,19 +118,27 @@ jobs:
           done
           grep -n "TimerFlags\|ALWAYS_ON" "$f"
 
-      - name: Ranura microSD (SDC2) en el ACPI (experimental)
+      - name: Ranura microSD (SDC2) en el ACPI
         if: ${{ inputs.microsd == 'si' }}
         run: |
           d=upstream/Silicium-ACPI/Platforms/Samsung/gta4lwifi
-          cp kit/variants/microsd/T500Sd.aml $d/
+          cp kit/uefi/variants/microsd/T500Sd.aml $d/
           sed -i 's/^  ASL|T500Dev.aml$/  ASL|T500Dev.aml\n  ASL|T500Sd.aml/' $d/AcpiTables.inf
+          grep -n "ASL|" $d/AcpiTables.inf
+
+      - name: Tabla CSRT para la extension del HAL (prueba)
+        if: ${{ inputs.halext == 'si' }}
+        run: |
+          d=upstream/Silicium-ACPI/Platforms/Samsung/gta4lwifi
+          python3 kit/uefi/tools/csrt-t500.py $d/T500Csrt.aml
+          sed -i 's/^  ASL|T500Dev.aml$/  ASL|T500Dev.aml\n  ASL|T500Csrt.aml/' $d/AcpiTables.inf
           grep -n "ASL|" $d/AcpiTables.inf
 
       - name: Cambios del SM-T500 en el ACPI (TSC1 con interrupcion, zona termica TZ0)
         # todas las variantes de _LPI
         run: |
           sudo apt-get install -y -q acpica-tools >/dev/null
-          python3 kit/tools/acpi-t500.py upstream/Silicium-ACPI/Silicon/Qualcomm/Kamorta/DSDT.aml upstream/Silicium-ACPI/Platforms/Samsung/gta4lwifi/SSDT.aml
+          python3 kit/uefi/tools/acpi-t500.py upstream/Silicium-ACPI/Silicon/Qualcomm/Kamorta/DSDT.aml upstream/Silicium-ACPI/Platforms/Samsung/gta4lwifi/SSDT.aml
 
       - name: Reloj con dia valido (como la UEFI que lleva la tablet)
         run: |
@@ -153,7 +163,7 @@ jobs:
       - name: Comprobar ACPI y mapa de memoria
         run: |
           sudo apt-get install -y -q acpica-tools >/dev/null
-          mkdir acpi && python3 kit/tools/volcar-acpi.py upstream/Mu-gta4lwifi.img acpi
+          mkdir acpi && python3 kit/uefi/tools/volcar-acpi.py upstream/Mu-gta4lwifi.img acpi
           cd acpi && iasl -d *.aml >/dev/null && for f in *.dsl; do echo "=== $f"; grep -vE '^\s*$|^ \*|^/\*' "$f"; done
 
       - name: Guardar Mu-Silicium en la cache
@@ -168,7 +178,7 @@ jobs:
       - name: Subir resultado
         uses: actions/upload-artifact@v4
         with:
-          name: Mu-gta4lwifi-${{ inputs.dtb }}-lpi${{ inputs.lpi }}-log${{ inputs.log }}-sd${{ inputs.microsd }}-${{ matrix.release }}
+          name: Mu-gta4lwifi-${{ inputs.dtb }}-lpi${{ inputs.lpi }}-log${{ inputs.log }}-sd${{ inputs.microsd }}${{ inputs.halext == 'si' && '-halext' || '' }}-${{ matrix.release }}
           path: |
             upstream/Mu-gta4lwifi.img
             upstream/Build/gta4lwifiPkg/${{ matrix.release }}_CLANGPDB/FV/SILICIUM_UEFI.fd
@@ -178,7 +188,7 @@ jobs:
       - name: Imagen en la rama paquetes-uefi
         if: success()
         run: |
-          rama="paquetes-uefi-${GITHUB_REF_NAME//\//-}-${{ inputs.dtb }}-lpi${{ inputs.lpi }}-log${{ inputs.log }}-sd${{ inputs.microsd }}-${{ matrix.release }}"
+          rama="paquetes-uefi-${GITHUB_REF_NAME//\//-}-${{ inputs.dtb }}-lpi${{ inputs.lpi }}-log${{ inputs.log }}-sd${{ inputs.microsd }}${{ inputs.halext == 'si' && '-halext' || '' }}-${{ matrix.release }}"
           cd kit
           git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
           git checkout -q --orphan "$rama"

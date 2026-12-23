@@ -10,7 +10,7 @@ Leyenda: **✔** visto funcionando en Windows · **·** declarado en el DT pero 
 | SE0 | 0x04A80000 | GPIO 0-3 | SPI | **✔ Táctil Himax HX83102E** (`himax_ts@0`; IRQ GPIO 80). Focaltech/Novatek: alternativas no montadas |
 | SE1 | 0x04A84000 | GPIO 4 SDA / 5 SCL | I2C | **✔ 4 amplificadores de audio Foursemi FS18xx** en 0x34, 0x35, 0x36, 0x37 (contestan). · NFC `nq@28`, `smb1355@8/@c`, `wsa881x@e/@44`: no contestan (no montados) |
 | SE2 | 0x04A88000 | GPIO 6 SDA / 7 SCL | I2C | **✔ Medidor de batería CW2017** en 0x63 (IRQ GPIO 97). · `synaptics_tcm@20`: no montado. En modo FIFO el SE se cuelga (en Android va con DMA GPI); se usa I2C por software |
-| SE3 | 0x04A8C000 | GPIO 8-11 (bloque EAST) | UART de alta velocidad | Probablemente Bluetooth (sin probar) |
+| SE3 | 0x04A8C000 | GPIO 8-11 (bloque EAST) | UART de alta velocidad | **✔ Bluetooth WCN3988** (T500Bt) |
 | SE4 | 0x04A90000 | GPIO 12/13 | **UART de depuración** (consola) | Pines en función qup4. No tocar |
 | SE5 | 0x04A94000 | GPIO 14-17 | SPI desactivado en el DT del AP | **✖ Tocar sus pines reinicia la tablet**: no es del AP. Muy probablemente el bus de sensores del ADSP (protegido) |
 
@@ -33,12 +33,12 @@ APID de EE0 usados: CHGR 142, DCDC 143, BATIF 144, USBIN 145, TYPEC 146, MISC 14
 | Bloque | Dirección / datos | Estado en Windows |
 |---|---|---|
 | eMMC (SDHCI, sdhc_1) | 0x04744000 | ✔ |
-| microSD (sdhc_2) | 0x04784000, detección por GPIO | · (el lector de esta tablet no funciona) |
+| microSD (sdhc_2) | 0x04784000, detección por GPIO | ✔ (T500Sd; detección de la bandeja en GPIO 88) |
 | USB (dwc3 / xHCI) | 0x04E00000, IRQ GIC SPI 255 (ACPI 0x11F) | ✔ host, en caliente (sin suspensión selectiva) |
 | Pantalla | panel HX83102E LIDE/HSD por DSI (TDDI: el mismo chip lleva el táctil), framebuffer de la UEFI 1200×2000 | ✔ BasicDisplay (giro manual 0/90/180/270) |
 | Audio | Bolero (macros RX/TX/VA), códec WCD937x, amplificadores FS18xx en SE1 | · sin driver |
 | Cámaras | CCI 0, 4 sensores, flash | · sin driver |
-| Wi-Fi / Bluetooth | WCN (Wi-Fi interno del SoC) / UART SE3 | · sin driver |
+| Wi-Fi / Bluetooth | WCN (Wi-Fi interno del SoC) / UART SE3 | Wi-Fi: · sin driver. Bluetooth: ✔ |
 | GPU | Adreno 610 | · sin driver (solo BasicDisplay) |
 | Teclas | Volumen+ (PM6125 GPIO 5), Volumen− y encendido (PON del PMIC) | · sin probar |
 | Samsung | `guardianm`, `afc` (carga rápida AFC) | · |

@@ -1,0 +1,60 @@
+name: Compilar extension del HAL (HalExtT500Timer)
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["experimental/T500HalExt/wdk/**", ".github/workflows/build-halext.yml"]
+
+env:
+  TOOLCHAIN_KEY: toolchain-vs2022-arm64-wdk22621-v2
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restaurar caché de herramientas (la de build-drivers.yml)
+        id: tc
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\toolchain-cache
+          key: ${{ env.TOOLCHAIN_KEY }}
+      - name: Extraer herramientas
+        shell: pwsh
+        run: |
+          if ("${{ steps.tc.outputs.cache-hit }}" -ne "true") { throw "sin caché: ejecuta antes build-drivers.yml" }
+          tar -C C:\ -xf C:\toolchain-cache\toolchain.tar
+          reg import C:\toolchain-cache\kits.reg
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64_arm64
+      - name: Compilar y enlazar
+        shell: cmd
+        run: |
+          set K=C:\Program Files (x86)\Windows Kits\10
+          set V=10.0.22621.0
+          cd experimental\T500HalExt\wdk
+          cl /nologo /c /kernel /O2 /GS /Gy /W4 /WX- /Zl /D_ARM64_ /DARM64 /D_WIN64 /DWINNT=1 /DNTDDI_VERSION=0x0A00000C /D_WIN32_WINNT=0x0A00 /I"%K%\Include\%V%\km" /I"%K%\Include\%V%\shared" /I"%K%\Include\%V%\km\crt" HalExtT500Timer.c || exit /b 1
+          link /nologo /DLL /DRIVER /RELEASE /SUBSYSTEM:NATIVE /MACHINE:ARM64 /NODEFAULTLIB /ENTRY:HalExtensionInit /OUT:HalExtT500Timer.dll HalExtT500Timer.obj /LIBPATH:"%K%\Lib\%V%\km\arm64" halextlib.lib libcntpr.lib bufferoverflowfastfailk.lib || exit /b 1
+          dumpbin /nologo /imports /exports HalExtT500Timer.dll
+      - name: Comprobar que no importa nada (las extensiones del HAL no pueden)
+        shell: pwsh
+        working-directory: experimental/T500HalExt/wdk
+        run: |
+          $i = dumpbin /nologo /imports HalExtT500Timer.dll | Select-String "^\s+\S+\.(dll|sys|exe)\s*$"
+          if ($i) { $i; throw "la DLL tiene importaciones" }
+      - name: Publicar en la rama paquetes-halext
+        shell: pwsh
+        run: |
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          $d = "$env:RUNNER_TEMP\p"; New-Item -ItemType Directory $d | Out-Null
+          Copy-Item experimental/T500HalExt/wdk/HalExtT500Timer.dll $d
+          git checkout --orphan paquetes-halext
+          git rm -rf -q .
+          Copy-Item "$d\HalExtT500Timer.dll" .
+          git add HalExtT500Timer.dll
+          git commit -q -m "HalExtT500Timer.dll sin firmar ($env:GITHUB_SHA)"
+          git push -f origin paquetes-halext

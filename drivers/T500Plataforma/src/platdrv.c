@@ -1,14 +1,13 @@
 /*
  * T500Plataforma — lo que no es del táctil ni del PMIC, separado de HimaxSpiTouch:
  *   gobernador de la CPU (cpugov.c, qcom,cpufreq-hw) y brillo de la pantalla (brillo.c, DCS 0x51 por DSI).
- * Mismo código que llevaba HimaxSpiTouch; dispositivo raíz ROOT\T500Plataforma, clase System.
+ * Dispositivo ACPI\SMTA0002 (o raíz ROOT\T500Plataforma con UEFI antiguas), clase System.
  * Parámetros: Services\T500Plataforma\Parameters (CpuGov, CpuHotC, BrilloStage, Brillo...).
  * Log: C:\Windows\T500Plataforma.log
  */
 #include <ntddk.h>
 #include <wdf.h>
-#include "device.h"
-#include "pmic.h"
+#include "plataforma.h"
 #include "util.h"
 
 static BOOLEAN g_Activo;

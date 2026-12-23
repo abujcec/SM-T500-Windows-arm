@@ -7,8 +7,8 @@ Está probada en una tablet SM-T500 con bootloader `T500XXS8CXG1` y Windows 11 P
 > - Se **borra Android** y todos los datos de la tablet. Para volver a Android hay que flashear el firmware oficial con Odin.
 > - Desbloquear el bootloader activa Knox para siempre y puede anular la garantía.
 > - Es un proyecto experimental: lo haces bajo tu responsabilidad.
-> - **Qué funciona:** pantalla táctil, USB (teclado, ratón, hub, detección en caliente), batería con % real, carga (también con la tablet apagada), botones, hora, brillo, los 8 núcleos con gobernador propio, suspensión y apagado.
-> - **Qué no funciona:** Wi-Fi, Bluetooth, sonido, cámaras, GPU (sin aceleración), giro automático. Para tener internet hace falta un adaptador USB de red compatible con Windows ARM64.
+> - **Qué funciona:** pantalla táctil, USB (teclado, ratón, hub, detección en caliente), batería con % real, carga (también con la tablet apagada), botones, hora, brillo, los 8 núcleos con gobernador propio, suspensión y apagado. Bluetooth y ranura microSD, instalándolos aparte (paso 10).
+> - **Qué no funciona:** Wi-Fi, sonido de la tablet, cámaras, GPU (sin aceleración), giro automático. Para tener Internet: un adaptador de red USB compatible con Windows ARM64 o el móvil compartiendo Internet.
 
 ## Qué necesitas
 
@@ -161,6 +161,13 @@ Cuando termine, en TWRP pulsa **Reiniciar → Sistema** (o mantén Encendido par
   Si algún día una actualización cambiara `partmgr.sys`/`volmgr.sys`, Windows dejaría de arrancar (pantalla azul `INACCESSIBLE_BOOT_DEVICE`): ver *Problemas frecuentes*.
 - **Internet sin Wi-Fi:** un adaptador USB → Ethernet (los de chip Realtek RTL8153 o ASIX AX88179 funcionan sin instalar nada) o el móvil compartiendo Internet por USB (*Módem USB*). En algunos Samsung con One UI 8 el Módem USB se apaga solo: en el móvil marca `*#0808#`, elige **RNDIS + DM + MODEM**, reinicia y vuelve a conectarlo (después déjalo otra vez en MTP + ADB).
 - Si los drivers del paso 9 no se instalaron, ejecuta `C:\T500\primer-inicio.cmd` como administrador.
+- **Bluetooth y ranura microSD.** Se instalan aparte porque el Bluetooth necesita el firmware de tu propia tablet, que no se puede publicar:
+  1. Descomprime en el PC `binarios\SM-T500-bluetooth-microsd-2026-12-22.zip`.
+  2. Con la tablet en TWRP, ejecuta su `6-bluetooth.cmd`. En la tablet solo lee; deja `apbtfw11.tlv` y `apnv11.bin` en `bluetooth-microsd\firmware`.
+  3. Flashea la UEFI del paquete (carpeta `uefi`), como en el paso de la UEFI.
+  4. Pasa la carpeta `bluetooth-microsd` a la tablet y, en Windows, ejecuta `instalar-bt-sd.cmd` como administrador. Reinicia.
+
+  Cada tablet se crea su propia dirección Bluetooth la primera vez; al reinstalar Windows cambia y hay que volver a emparejar. La tarjeta aparece sola al meter la bandeja y desaparece al sacarla: expúlsala antes desde el icono de junto al reloj.
 - **Los primeros minutos (hasta una hora) tras instalar Windows va lento**: está terminando tareas en segundo plano (aplicaciones de la Store, indexado, primer análisis de Defender). Es normal; después va fluido.
 - **Brillo:** icono del sol junto al reloj (puede estar en la flecha de iconos ocultos): clic = barra de brillo, clic derecho = niveles; también Ctrl+Alt+Flecha arriba/abajo. El brillo cambia con el modo de la CPU (30 % en ahorro, 50 % normal, 70 % rendimiento, 80 % máximo); si lo cambias tú, se recuerda para ese modo. (`BrilloPorModo` = 0 en `T500Plataforma\Parameters` lo desactiva.)
 - **Velocidad del procesador (modos).** El driver `T500Plataforma` decide a qué velocidad van los núcleos. Hay 5 modos:
@@ -172,7 +179,7 @@ Cuando termine, en TWRP pulsa **Reiniciar → Sistema** (o mantén Encendido par
   | 1 · Normal | Sube y baja según la carga | Equilibrio entre batería y fluidez |
   | 2 · Rendimiento | Sube antes y tarda más en bajar; nunca baja del todo | Más fluido, algo más de consumo |
   | 3 · Máximo | Todos los núcleos siempre a la máxima velocidad | Lo más fluido; gasta más batería y calienta más (en las pruebas no pasó de 62 °C) |
-  | 4 · Personalizado | Cada ajuste por separado (`CpuMargen`, `CpuSatur`, `CpuBajada`, `CpuMin0/1`, `CpuMax0/1`, `CpuSalto`, `CpuArrastre`, `CpuHotC`; detalles en `drivers\HimaxSpiTouch\src\cpugov.c`) | Para experimentar |
+  | 4 · Personalizado | Cada ajuste por separado (`CpuMargen`, `CpuSatur`, `CpuBajada`, `CpuMin0/1`, `CpuMax0/1`, `CpuSalto`, `CpuArrastre`, `CpuHotC`; detalles en `drivers\T500Plataforma\src\cpugov.c`) | Para experimentar |
 
   Si activas el **Ahorro de batería de Windows** (en el centro de actividades o en *Configuración → Sistema → Energía y batería*), la CPU pasa al modo 0 mientras esté activo, sea cual sea el modo elegido (salvo el 4).
   En el automático se puede cambiar qué modo usa en cada caso con los valores `CpuAutoAC` (con cargador, 3), `CpuAutoBat` (con batería, 1) y `CpuAutoAhorro` (con ahorro de batería, 0).
@@ -198,9 +205,9 @@ Cuando termine, en TWRP pulsa **Reiniciar → Sistema** (o mantén Encendido par
 
 ## Cómo funciona (resumen técnico)
 
-- **UEFI:** Mu-Silicium (port gta4lwifi) compilada desde este repositorio (`.github/workflows/build-uefi.yml` + `overlay/`), con el mapa de memoria corregido según el DTB de Samsung, ACPI del táctil y la pantalla de carga con la tablet apagada.
+- **UEFI:** Mu-Silicium (port gta4lwifi) compilada desde este repositorio (`.github/workflows/build-uefi.yml` + `uefi/`), con el mapa de memoria corregido según el DTB de Samsung, ACPI del táctil y la pantalla de carga con la tablet apagada.
 - **Disco:** no se puede cambiar la tabla de particiones del eMMC, así que Windows usa `userdata` (80) y la ESP usa `cache` (76). Windows necesita dos parches: `partmgr.sys` (la GPT tiene GUID repetidos y el disco quedaría offline) y `volmgr.sys` (reconocer el tipo de partición de Samsung). `windows\parchear-sistema.ps1` los aplica sobre los ficheros de tu propia imagen y los firma con un certificado de prueba generado en tu PC.
-- **Drivers propios** (código en `drivers\`): HimaxSpiTouch (táctil SPI), T500Pmic (batería, carga, Type-C, botones, RTC), T500Plataforma (frecuencia de CPU y brillo), T500UsbC (conector USB-C para Windows) y T500Pep (PEP).
+- **Drivers propios** (código en `drivers\`): HimaxSpiTouch (táctil SPI), T500Pmic (batería, carga, Type-C, botones, RTC), T500Plataforma (frecuencia de CPU y brillo), T500UsbC (conector USB-C para Windows), T500Pep (PEP), T500Rpm (alimentación), T500Bt (Bluetooth) y T500Sd (ranura microSD).
 - Estado detallado: `estado-sm-t500.txt`.
 
 ---
@@ -218,3 +225,4 @@ Windows 11 22631.7714 ARM64 on the Galaxy Tab A7 Wi-Fi (SM-T500). Erases Android
 7. TWRP → Mount → untick everything; `3-massstorage.cmd`; `5-montar.cmd -Formatear` (formats partitions 76 = ESP and 80 = Windows, prints the drive letters).
 8. `windows\apply-windows.cmd imagen\install.wim <win> <esp>`; reboot.
 9. First boot takes ~10 min. If "Windows could not update the boot configuration" appears (it should not), rebuild the image with `-QuitarSpecializeBcd`, or: TWRP, disk mode, `5-montar.cmd`, `windows\arreglar-setup.cmd <win>`, reboot. Drivers are installed during setup (`SetupComplete.cmd` → `C:\T500\primer-inicio.cmd`). Do not install Windows updates.
+10. Bluetooth and microSD slot (optional): unzip `binarios\SM-T500-bluetooth-microsd-2026-12-22.zip` and follow its `README.txt` (extract the Bluetooth firmware from your own tablet, flash the included UEFI, run `instalar-bt-sd.cmd` as administrator, reboot).

@@ -3,7 +3,7 @@
 #   .\tools\actualizar-driver.ps1 -Run 50077364312 -Driver T500Pmic
 #   .\tools\actualizar-driver.ps1 -Run 50077364312 -Driver T500Pmic,T500UsbC
 #
-# Drivers: HimaxSpiTouch, T500Pmic, T500Plataforma, T500UsbC.
+# Drivers: los de la carpeta drivers\ (menos T500Pep, que es un servicio de arranque).
 # Necesita GitHub CLI con sesión iniciada (solo la primera vez):
 #   winget install GitHub.cli     y luego     gh auth login
 # Ejecutar en PowerShell de ADMINISTRADOR, con la tablet en TWRP + 3-massstorage.cmd.
@@ -18,27 +18,20 @@ $ErrorActionPreference = "Stop"
 $kit = Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path "$kit\3-massstorage.cmd")) { $kit = $PSScriptRoot }
 
-$artefacto = @{
-    HimaxSpiTouch  = "HimaxSpiTouch-ARM64"
-    T500Pmic       = "T500-Pmic-Plataforma-ARM64"
-    T500Plataforma = "T500-Pmic-Plataforma-ARM64"
-    T500UsbC       = "T500UsbC-ARM64"
-}
+$validos = 'HimaxSpiTouch', 'T500Pmic', 'T500Plataforma', 'T500UsbC', 'T500Rpm', 'T500Bt', 'T500Sd'
+foreach ($d in $Driver) { if ($d -notin $validos) { throw "Driver desconocido: $d. Usa: $($validos -join ', ')" } }
 
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     Write-Host "Falta GitHub CLI. Instálalo con:  winget install GitHub.cli   y luego:  gh auth login" -ForegroundColor Red
     exit 1
 }
 
-# 1. Descargar cada artefacto una sola vez
+# 1. Descargar el paquete una sola vez
 $dest = Join-Path $kit "artefactos\$Run"
-foreach ($nombre in ($Driver | ForEach-Object { $artefacto[$_] } | Sort-Object -Unique)) {
-    if (-not $nombre) { throw "Driver desconocido. Usa: $($artefacto.Keys -join ', ')" }
-    $carpeta = Join-Path $dest $nombre
-    if (Test-Path $carpeta) { Write-Host "Ya descargado: $nombre"; continue }
-    Write-Host "Descargando $nombre del run $Run..."
-    gh run download $Run -R $Repo -n $nombre -D $carpeta
-    if ($LASTEXITCODE) { throw "No se pudo descargar $nombre (¿run correcto? ¿gh auth login?)" }
+if (Test-Path "$dest\drivers") { Write-Host "Ya descargado: $dest" } else {
+    Write-Host "Descargando los drivers del run $Run..."
+    gh run download $Run -R $Repo -n SM-T500-drivers -D $dest
+    if ($LASTEXITCODE) { throw "No se pudo descargar (¿run correcto? ¿gh auth login?)" }
 }
 if ($SoloDescargar) { Write-Host "Descargado en $dest"; exit 0 }
 
@@ -53,8 +46,8 @@ Write-Host "Windows de la tablet en $($win.Root)" -ForegroundColor Cyan
 
 # 3. Copiar cada .sys sobre el del DriverStore
 foreach ($d in $Driver) {
-    $nuevo = Get-ChildItem (Join-Path $dest $artefacto[$d]) -Recurse -Filter "$d.sys" | Select-Object -First 1
-    if (-not $nuevo) { throw "El artefacto no trae $d.sys" }
+    $nuevo = Get-Item "$dest\drivers\$d\$d.sys" -ErrorAction SilentlyContinue
+    if (-not $nuevo) { throw "El paquete no trae $d.sys" }
     $destinos = Get-ChildItem "$($win.Root)Windows\System32\DriverStore\FileRepository" -Directory -Filter "$($d.ToLower()).inf_*" |
                 ForEach-Object { Join-Path $_.FullName "$d.sys" } | Where-Object { Test-Path $_ }
     if (-not $destinos) { throw "$d no está instalado en la tablet (no hay carpeta $($d.ToLower()).inf_* en el DriverStore)" }

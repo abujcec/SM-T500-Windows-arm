@@ -2,10 +2,13 @@
  * T500Pmic — todo lo que habla con el PMIC del SM-T500 (PM6125 + PMI632), separado del táctil:
  *   batería para Windows (battc), carga y USB-C en DRP, estado del Type-C para T500UsbC,
  *   botones de volumen y encendido (HID por VHF), hora (RTC) y temperatura (CW2017).
- * El código es el mismo que llevaba HimaxSpiTouch (../HimaxSpiTouch/src/pmic.c, battery.c, buttons.c,
- * i2cbb.c); aquí solo cambia quién lo arranca.  Dispositivo raíz ROOT\T500Pmic, clase Battery.
+ *   pmic.c     árbitro SPMI, carga, USB-C, hora y bucle principal
+ *   battery.c  batería para Windows (battc)
+ *   buttons.c  botones (HID virtual)
+ *   i2cbb.c    I2C por software para el medidor CW2017
+ * Dispositivo ACPI\SMTA0001 (o raíz ROOT\T500Pmic con UEFI antiguas), clase Battery.
  *
- * Parámetros: Services\T500Pmic\Parameters (los mismos nombres que tenía HimaxSpiTouch).
+ * Parámetros: Services\T500Pmic\Parameters.
  * Log: C:\Windows\T500Pmic.log
  */
 #include <ntddk.h>

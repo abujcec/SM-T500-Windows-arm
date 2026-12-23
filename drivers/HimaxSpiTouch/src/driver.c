@@ -11,8 +11,6 @@
 #include "fileio.h"
 #include "report.h"
 #include "vhfdev.h"
-#include "pmic.h"
-#include "accel.h"
 #include "util.h"
 
 DRIVER_INITIALIZE DriverEntry;
@@ -678,9 +676,6 @@ static NTSTATUS EvtDeviceAdd(WDFDRIVER Driver, PWDFDEVICE_INIT DeviceInit)
     KeInitializeEvent(&c->StopEvent, NotificationEvent, FALSE);
     KeInitializeEvent(&c->IrqEvent, SynchronizationEvent, FALSE);
     KeInitializeEvent(&c->InitEvent, NotificationEvent, FALSE);
-    KeInitializeMutex(&c->Pmic.ClassLock, 0);
-    KeInitializeMutex(&c->BbLock, 0);
-    c->Pmic.ClassLockInit = TRUE;
     c->InitStatus = STATUS_PENDING;
     KeQueryPerformanceCounter(&c->QpcFreq);
 

@@ -1,7 +1,7 @@
 /*
  * T500UsbC — conector USB-C del SM-T500 para Windows (cliente de UcmCx).
  *
- * No toca el hardware: el PMIC (PMI632) lo lleva HimaxSpiTouch, que publica el estado del Type-C
+ * No toca el hardware: el PMIC (PMI632) lo lleva T500Pmic, que publica el estado del Type-C
  * en el objeto de callback \Callback\T500TypeC (drivers/common/t500typec.h).  Este driver lo
  * recibe y se lo cuenta a Windows con UcmCx: qué hay conectado, quién da corriente y si carga.
  * Con eso Windows muestra el apartado de USB en Configuración y sus avisos.
@@ -113,7 +113,7 @@ static PCSTR RolTxt(ULONG r)
     }
 }
 
-/* ---------------- callback de HimaxSpiTouch ---------------- */
+/* ---------------- callback de T500Pmic ---------------- */
 static VOID CbTypeC(PVOID Context, PVOID A1, PVOID A2)
 {
     PDEV_CTX x = (PDEV_CTX)Context;
@@ -258,7 +258,7 @@ NTSTATUS EvtD0Entry(WDFDEVICE Dev, WDF_POWER_DEVICE_STATE Prev)
     NTSTATUS s = ExCreateCallback(&x->CbObj, &oa, TRUE, TRUE);
     if (NT_SUCCESS(s)) {
         x->CbReg = ExRegisterCallback(x->CbObj, CbTypeC, x);
-        ExNotifyCallback(x->CbObj, T500_TYPEC_PEDIR, NULL);   /* que HimaxSpiTouch reenvíe el estado */
+        ExNotifyCallback(x->CbObj, T500_TYPEC_PEDIR, NULL);   /* que T500Pmic reenvíe el estado */
     }
     Log("Canal con HimaxSpiTouch %s (%08X); esperando estado", x->CbReg ? "abierto" : "NO abierto", s);
     return STATUS_SUCCESS;   /* sin canal el dispositivo sigue, simplemente sin datos */
